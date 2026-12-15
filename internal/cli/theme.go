@@ -89,116 +89,25 @@ func init() {
 	ApplyTheme(themes[0].Name)
 }
 
-const escShowCursor = "\033[?25h"
-
-func ShowCursor() {
-	print(escShowCursor)
-}
-
-// --- shared layout chrome -------------------------------------------------
-
-func divider(width int) string {
-	if width < 1 {
-		width = 1
+// fzfColors maps the active theme onto fzf's --color option so the pickers
+// match the rest of the UI.
+func fzfColors() string {
+	t := currentTheme
+	pairs := []string{
+		"fg:" + string(t.Text),
+		"bg:-1",
+		"hl:" + string(t.Accent),
+		"fg+:" + string(t.Text),
+		"bg+:-1",
+		"hl+:" + string(t.Accent),
+		"info:" + string(t.Subtext),
+		"prompt:" + string(t.Accent),
+		"pointer:" + string(t.Accent),
+		"marker:" + string(t.Secondary),
+		"spinner:" + string(t.Secondary),
+		"header:" + string(t.Subtext),
+		"border:" + string(t.Border),
+		"gutter:-1",
 	}
-	return lipgloss.NewStyle().Foreground(currentTheme.Border).Render(strings.Repeat("─", width))
-}
-
-const (
-	outerMarginX = 2
-	outerMarginY = 1
-)
-
-// frameSize returns the usable content width/height inside screen()'s outer
-// margin, given the raw terminal size.
-func frameSize(termWidth, termHeight int) (int, int) {
-	if termWidth <= 0 {
-		termWidth = 100
-	}
-	if termHeight <= 0 {
-		termHeight = 32
-	}
-	w := termWidth - outerMarginX*2
-	h := termHeight - outerMarginY*2
-	if w < 24 {
-		w = 24
-	}
-	if h < 8 {
-		h = 8
-	}
-	return w, h
-}
-
-func header(width int, subtitle string) string {
-	head := S.Logo.Render("GopherTube") + "  " + S.Muted.Render("v"+VERSION)
-	if subtitle != "" {
-		head += "   " + S.Subtitle.Render("· "+subtitle)
-	}
-	return lipgloss.NewStyle().Width(width).Render(head)
-}
-
-func hintBar(width int, hints [][2]string) string {
-	parts := make([]string, 0, len(hints))
-	for _, h := range hints {
-		parts = append(parts, S.HintKey.Render(h[0])+" "+S.HintDesc.Render(h[1]))
-	}
-	return lipgloss.NewStyle().Width(width).Render(strings.Join(parts, S.Muted.Render("   ")))
-}
-
-// screen composes a single-line header, a divider, the body, another
-// divider, and a keybind hint line, then sets the whole thing off from the
-// terminal edge with a plain margin. No borders here on purpose — borders
-// are reserved for the results split-view, where they separate two real
-// panels rather than just framing text.
-func screen(termWidth, termHeight int, subtitle string, body string, hints [][2]string) string {
-	w, _ := frameSize(termWidth, termHeight)
-	content := lipgloss.JoinVertical(lipgloss.Left,
-		header(w, subtitle),
-		divider(w),
-		body,
-		divider(w),
-		hintBar(w, hints),
-	)
-	return lipgloss.NewStyle().Margin(outerMarginY, outerMarginX).Render(content)
-}
-
-// chromeOverhead is the number of fixed lines screen() adds around a body:
-// header, two dividers, and the hint line.
-const chromeOverhead = 4
-
-// panel draws a rounded, bordered box with an optional small caption above it.
-func panel(title string, w, h int, content string) string {
-	box := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(currentTheme.Border).
-		Padding(0, 1).
-		Width(w).
-		Height(h).
-		Render(content)
-	if title == "" {
-		return box
-	}
-	return lipgloss.JoinVertical(lipgloss.Left, S.Subtitle.Render(" "+title), box)
-}
-
-// listItem renders one selectable row with a colored marker bar when active.
-func listItem(label string, selected bool) string {
-	if selected {
-		return S.Marker.Render("▎ ") + S.Bold.Render(label)
-	}
-	return "  " + S.Text.Render(label)
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
+	return "--color=" + strings.Join(pairs, ",")
 }
