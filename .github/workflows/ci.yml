@@ -81,5 +81,7 @@ jobs:
           su builder -c "makepkg --syncdeps --noconfirm --clean"
           pacman -U --noconfirm ./*.pkg.tar.zst
           gophertube --version
-          test -f /usr/share/man/man1/gophertube.1.gz
+          # The Arch container image refuses to extract man pages, so check
+          # the package contents rather than the installed files.
+          bsdtar -tf ./gophertube-*.pkg.tar.zst | grep -q 'usr/share/man/man1/gophertube.1'
           test -f /usr/share/licenses/gophertube/LICENSE
