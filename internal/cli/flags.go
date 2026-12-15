@@ -28,7 +28,7 @@ const (
 var errQualityFormat = errors.New("invalid format for quality provided")
 
 func Flags() []cli.Flag {
-	var confDir string
+	var confPath string
 
 	return []cli.Flag{
 		&cli.StringFlag{
@@ -37,7 +37,7 @@ func Flags() []cli.Flag {
 			Sources:     cli.EnvVars("GOPHERTUBE_CONFIG"),
 			Value:       os.ExpandEnv(defaultConfigPath),
 			DefaultText: defaultConfigPath,
-			Destination: &confDir,
+			Destination: &confPath,
 			TakesFile:   true,
 		},
 		&cli.StringFlag{
@@ -45,7 +45,7 @@ func Flags() []cli.Flag {
 			Aliases:   []string{"d"},
 			TakesFile: true,
 			Sources: cli.NewValueSourceChain(
-				toml.TOML("downloads_path", altsrc.NewStringPtrSourcer(&confDir)),
+				toml.TOML("downloads_path", altsrc.NewStringPtrSourcer(&confPath)),
 			),
 			Value:       os.ExpandEnv(defaultDownloadsPath),
 			DefaultText: defaultDownloadsPath,
@@ -54,7 +54,7 @@ func Flags() []cli.Flag {
 			Name:    FlagSearchLimit,
 			Aliases: []string{"l"},
 			Sources: cli.NewValueSourceChain(
-				toml.TOML("search_limit", altsrc.NewStringPtrSourcer(&confDir)),
+				toml.TOML("search_limit", altsrc.NewStringPtrSourcer(&confPath)),
 			),
 			Value: 30,
 		},
@@ -62,7 +62,7 @@ func Flags() []cli.Flag {
 			Name:    FlagQuality,
 			Aliases: []string{"q"},
 			Sources: cli.NewValueSourceChain(
-				toml.TOML("quality", altsrc.NewStringPtrSourcer(&confDir)),
+				toml.TOML("quality", altsrc.NewStringPtrSourcer(&confPath)),
 			),
 			Value:     "720p",
 			Validator: IsValidQualityFmt,
@@ -71,14 +71,14 @@ func Flags() []cli.Flag {
 			Name:    FlagTheme,
 			Aliases: []string{"t"},
 			Sources: cli.NewValueSourceChain(
-				toml.TOML("theme", altsrc.NewStringPtrSourcer(&confDir)),
+				toml.TOML("theme", altsrc.NewStringPtrSourcer(&confPath)),
 			),
-			Value: "Minimal",
+			Value: "Slate",
 		},
 		&cli.BoolFlag{
 			Name: FlagFullscreen,
 			Sources: cli.NewValueSourceChain(
-				toml.TOML("fullscreen", altsrc.NewStringPtrSourcer(&confDir)),
+				toml.TOML("fullscreen", altsrc.NewStringPtrSourcer(&confPath)),
 			),
 			Value: true,
 		},
