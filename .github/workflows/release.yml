@@ -98,9 +98,7 @@ jobs:
       image: archlinux:latest
     steps:
       - name: install dependencies
-        # go is needed because the AUR action's test build skips dependency
-        # checks, so makedepends are not installed for us.
-        run: pacman -Syu --noconfirm git openssh base-devel go
+        run: pacman -Syu --noconfirm git openssh base-devel
 
       - uses: actions/checkout@v4
 
@@ -113,14 +111,18 @@ jobs:
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
 
       # updpkgsums refreshes every checksum from the real release assets and
-      # the action generates .SRCINFO; test builds the package before pushing.
+      # the action generates .SRCINFO.
+      #
+      # The source package is not test-built here: the action runs makepkg
+      # with --nodeps in its own container, which has no Go toolchain. The
+      # ci workflow builds it for real on every push instead.
       - name: publish gophertube to AUR
         uses: KSXGitHub/github-actions-deploy-aur@v2.7.2
         with:
           pkgname: gophertube
           pkgbuild: aur/gophertube/PKGBUILD
           updpkgsums: true
-          test: true
+          test: false
           commit_username: ${{ secrets.AUR_USERNAME }}
           commit_email: ${{ secrets.AUR_EMAIL }}
           ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}

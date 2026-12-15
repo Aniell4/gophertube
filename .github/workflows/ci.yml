@@ -53,15 +53,33 @@ jobs:
       image: archlinux:latest
     steps:
       - name: install tools
-        run: pacman -Syu --noconfirm git base-devel namcap
+        run: pacman -Syu --noconfirm git base-devel namcap sudo
       - uses: actions/checkout@v4
       - name: lint PKGBUILDs
         run: |
           # makepkg refuses to run as root; use a throwaway user.
           useradd -m builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
           chown -R builder "$GITHUB_WORKSPACE"
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           for pkg in gophertube gophertube-bin; do
             (cd "aur/$pkg" && su builder -c "makepkg --printsrcinfo" >/dev/null)
             namcap "aur/$pkg/PKGBUILD"
           done
+      - name: build the source package from this checkout
+        run: |
+          # Same PKGBUILD, but sourced from the commit under test rather than a
+          # release tarball, so this proves the current code builds on Arch.
+          ver=0.0.0
+          work=/home/builder/pkg
+          mkdir -p "$work"
+          git archive --prefix="gophertube-$ver/" HEAD -o "$work/gophertube-$ver.tar.gz"
+          cp aur/gophertube/PKGBUILD "$work/PKGBUILD"
+          cd "$work"
+          sed -i "s/^pkgver=.*/pkgver=$ver/; s|^source=.*|source=(\"\$pkgname-\$pkgver.tar.gz\")|; s/^sha256sums=.*/sha256sums=('SKIP')/" PKGBUILD
+          chown -R builder "$work"
+          su builder -c "makepkg --syncdeps --noconfirm --clean"
+          pacman -U --noconfirm ./*.pkg.tar.zst
+          gophertube --version
+          test -f /usr/share/man/man1/gophertube.1
+          test -f /usr/share/licenses/gophertube/LICENSE
