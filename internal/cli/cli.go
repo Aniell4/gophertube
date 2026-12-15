@@ -4,15 +4,16 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
-	"os"
 
 	"github.com/urfave/cli/v3"
 )
 
 var NAME = "Gophertube"
 
-//go:embed VERSION
-var VERSION string
+// VERSION is overridden at build time:
+//
+//	go build -ldflags "-X github.com/krishnassh/gophertube/internal/cli.VERSION=1.2.3"
+var VERSION = "dev"
 
 //go:embed DESCRIPTION
 var DESCRIPTION string
@@ -22,50 +23,26 @@ var USAGE string
 
 func New() cli.Command {
 	return cli.Command{
-		Name: NAME,
+		Name:  NAME,
 		Usage: USAGE,
-		Authors: []any {
+		Authors: []any{
 			"KrishnaSSH <krishna.pytech@gmail.com>",
 		},
-		Version: VERSION,
+		Version:     VERSION,
 		Description: DESCRIPTION,
-		Flags: Flags(),
-		Action: Action,
+		Flags:       Flags(),
+		Action:      Action,
 	}
 
 }
 
 // Action is the equivalent of main except that all flags/configs
 // have already been parsed and sanitized by the cli package.
-func Action(ctx context.Context, cmd *cli.Command) error {
-	ApplyTheme(cmd.String(FlagTheme))
-	defer ShowCursor()
-
-	for {
-		choice, exit, err := runMainMenuTea()
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "menu error:", err)
-			return nil
-		}
-		if exit {
-			return nil
-		}
-
-		switch choice {
-		case "Search YouTube":
-			if gophertubeYouTubeMode(cmd) {
-				return nil
-			}
-		case "Search Downloads":
-			if gophertubeDownloadsMode(cmd) {
-				return nil
-			}
-		case "Settings":
-			if gophertubeSettingsMode(cmd) {
-				return nil
-			}
-		default:
-			continue
-		}
+func Action(_ context.Context, cmd *cli.Command) error {
+	if err := requireTools("fzf", "chafa"); err != nil {
+		return fmt.Errorf("%w (both are required)", err)
 	}
+	ApplyTheme(cmd.String(FlagTheme))
+	guardTerminal()
+	return (&app{cmd: cmd}).run()
 }
