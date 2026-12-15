@@ -12,7 +12,7 @@ license=('GPL-3.0-only')
 depends=('fzf' 'chafa' 'mpv' 'yt-dlp')
 optdepends=('ffmpeg: merge video and audio when downloading')
 makedepends=('go')
-options=('!lto')
+options=('!lto' '!debug')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('4e33b5509bb70483aafbc684255c8dfe6225d1719623f40f0cfff94f1ba48ba1')
 

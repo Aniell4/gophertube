@@ -81,5 +81,5 @@ jobs:
           su builder -c "makepkg --syncdeps --noconfirm --clean"
           pacman -U --noconfirm ./*.pkg.tar.zst
           gophertube --version
-          test -f /usr/share/man/man1/gophertube.1
+          test -f /usr/share/man/man1/gophertube.1.gz
           test -f /usr/share/licenses/gophertube/LICENSE
