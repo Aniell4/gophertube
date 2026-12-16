@@ -45,11 +45,11 @@ GopherTube is a tui based youtube client. It scrapes and parses the youtube webs
 **Screenshots**
 
 <p align="left">
-  <img src=".assets/demo1.png" alt="Additional Demo 2" style="width:100%;max-width:900px;min-width:300px;" />
+  <img src="assets/demo1.png" alt="Additional Demo 2" style="width:100%;max-width:900px;min-width:300px;" />
   <br><em>main menu</em>
-  <img src=".assets/demo2.png" alt="Additional Demo 2" style="width:100%;max-width:900px;min-width:300px;" />
+  <img src="assets/demo2.png" alt="Additional Demo 2" style="width:100%;max-width:900px;min-width:300px;" />
   <br><em>searching for videos</em>
-  <img src=".assets/demo3.png" alt="Additional Demo 2" style="width:100%;max-width:900px;min-width:300px;" />
+  <img src="assets/demo3.png" alt="Additional Demo 2" style="width:100%;max-width:900px;min-width:300px;" />
   <br><em>video plays in mpv</em>
 </p>
 
