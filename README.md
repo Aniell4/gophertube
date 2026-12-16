@@ -1,5 +1,5 @@
 <div align="left">
-  <img src=".assets/logo.png" alt="GopherTube Logo" width="200" />
+  <img src="assets/logo.png" alt="GopherTube Logo" width="200" />
 </div>
 
 # GopherTube
