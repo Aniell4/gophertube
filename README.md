@@ -42,6 +42,10 @@ A simple terminal YouTube client for searching and watching videos using [yt-dlp
 
 GopherTube is a tui based youtube client. It scrapes and parses the youtube website to get the metadate and uses [mpv](https://mpv.io/) to play videos. The ui is built on [fzf](https://github.com/junegunn/fzf), with thumbnail previews drawn by [chafa](https://hpjansson.org/chafa/), and is keyboard driven.
 
+<p align="left">
+  <img src="assets/demo.gif" alt="GopherTube demo" style="width:100%;max-width:900px;min-width:300px;" />
+</p>
+
 **Screenshots**
 
 <p align="left">
