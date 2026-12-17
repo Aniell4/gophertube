@@ -1,10 +1,11 @@
 package cli
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/krishnassh/gophertube/internal/services"
 	"github.com/urfave/cli/v3"
@@ -39,13 +40,10 @@ func (a *app) cookiesFile() string {
 	if err != nil {
 		dir = os.TempDir()
 	}
-	name := strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' {
-			return r
-		}
-		return '_'
-	}, a.cookiesBrowser())
-	return filepath.Join(dir, "gophertube", "cookies-"+name+".txt")
+	// The spec can carry a profile path, so it is hashed rather than used
+	// as a file name.
+	sum := sha256.Sum256([]byte(a.cookiesBrowser()))
+	return filepath.Join(dir, "gophertube", "cookies-"+hex.EncodeToString(sum[:6])+".txt")
 }
 
 // refreshCookies exports the browser's cookies again. It reports false when
