@@ -209,3 +209,18 @@ func TestLoadAccountMissingFile(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestYoutubeCookieLines(t *testing.T) {
+	got := string(youtubeCookieLines([]byte(cookiesTxt)))
+	want := "# Netscape HTTP Cookie File\n" +
+		".youtube.com\tTRUE\t/\tTRUE\t0\tPREF\tf6=40000000\n" +
+		"#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t1900000000\tSID\tsidvalue\n" +
+		".youtube.com\tTRUE\t/\tTRUE\t1900000000\tSAPISID\tSIDVALUE\n" +
+		".youtube.com\tTRUE\t/\tTRUE\t1000\tOLD\texpired\n"
+	if got != want {
+		t.Errorf("kept:\n%q\nwant:\n%q", got, want)
+	}
+	if youtubeCookieLines([]byte(".google.com\tTRUE\t/\tTRUE\t1900000000\tNID\tx\n")) != nil {
+		t.Error("a jar without youtube.com cookies should give nil")
+	}
+}

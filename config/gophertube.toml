@@ -19,5 +19,8 @@ fullscreen = true
 # Videos, History). Point this at a Netscape cookies.txt exported from a
 # signed-in browser session; see the README. Keep the file private (chmod 600).
 # cookies_file = "~/.config/gophertube/cookies.txt"
+# Or take the session straight from a browser you are signed in with; it is
+# refreshed automatically when it expires. Replaces cookies_file.
+# cookies_from_browser = "firefox"
 # Add videos you play to your YouTube watch history (needs cookies_file).
 # mark_watched = false

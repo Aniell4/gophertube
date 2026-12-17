@@ -14,14 +14,15 @@ import (
 // Flag names are constant since they are also used as keys to query the data.
 // This ensures a single source of truth.
 const (
-	FlagQuality       = "quality"
-	FlagSearchLimit   = "search-limit"
-	FlagConfig        = "config"
-	FlagDownloadsPath = "downloads-path"
-	FlagTheme         = "theme"
-	FlagFullscreen    = "fullscreen"
-	FlagCookiesFile   = "cookies-file"
-	FlagMarkWatched   = "mark-watched"
+	FlagQuality        = "quality"
+	FlagSearchLimit    = "search-limit"
+	FlagConfig         = "config"
+	FlagDownloadsPath  = "downloads-path"
+	FlagTheme          = "theme"
+	FlagFullscreen     = "fullscreen"
+	FlagCookiesFile    = "cookies-file"
+	FlagMarkWatched    = "mark-watched"
+	FlagCookiesBrowser = "cookies-from-browser"
 
 	defaultConfigPath    = "$HOME/.config/gophertube/gophertube.toml"
 	defaultDownloadsPath = "$HOME/Videos/GopherTube"
@@ -93,9 +94,16 @@ func Flags() []cli.Flag {
 				toml.TOML("cookies_file", altsrc.NewStringPtrSourcer(&confPath)),
 			),
 		},
+		&cli.StringFlag{
+			Name:  FlagCookiesBrowser,
+			Usage: "browser to take the YouTube session from (firefox, chrome, firefox:profile...); refreshed when it expires",
+			Sources: cli.NewValueSourceChain(
+				toml.TOML("cookies_from_browser", altsrc.NewStringPtrSourcer(&confPath)),
+			),
+		},
 		&cli.BoolFlag{
 			Name:  FlagMarkWatched,
-			Usage: "add videos you play to your YouTube watch history (needs cookies-file)",
+			Usage: "add videos you play to your YouTube watch history (needs cookies)",
 			Sources: cli.NewValueSourceChain(
 				toml.TOML("mark_watched", altsrc.NewStringPtrSourcer(&confPath)),
 			),
@@ -121,13 +129,14 @@ func IsValidQualityFmt(s string) error {
 }
 
 type GopherTubeConfig struct {
-	SearchLimit   int    `toml:"search_limit"`
-	Quality       string `toml:"quality"`
-	DownloadsPath string `toml:"downloads_path"`
-	Theme         string `toml:"theme"`
-	Fullscreen    bool   `toml:"fullscreen"`
-	CookiesFile   string `toml:"cookies_file,omitempty"`
-	MarkWatched   bool   `toml:"mark_watched,omitempty"`
+	SearchLimit    int    `toml:"search_limit"`
+	Quality        string `toml:"quality"`
+	DownloadsPath  string `toml:"downloads_path"`
+	Theme          string `toml:"theme"`
+	Fullscreen     bool   `toml:"fullscreen"`
+	CookiesFile    string `toml:"cookies_file,omitempty"`
+	CookiesBrowser string `toml:"cookies_from_browser,omitempty"`
+	MarkWatched    bool   `toml:"mark_watched,omitempty"`
 }
 
 func SaveConfig(cmd *cli.Command) error {
@@ -141,13 +150,14 @@ func SaveConfig(cmd *cli.Command) error {
 	}
 
 	config := GopherTubeConfig{
-		SearchLimit:   int(cmd.Int(FlagSearchLimit)),
-		Quality:       cmd.String(FlagQuality),
-		DownloadsPath: cmd.String(FlagDownloadsPath),
-		Theme:         CurrentThemeName(),
-		Fullscreen:    cmd.Bool(FlagFullscreen),
-		CookiesFile:   cmd.String(FlagCookiesFile),
-		MarkWatched:   cmd.Bool(FlagMarkWatched),
+		SearchLimit:    int(cmd.Int(FlagSearchLimit)),
+		Quality:        cmd.String(FlagQuality),
+		DownloadsPath:  cmd.String(FlagDownloadsPath),
+		Theme:          CurrentThemeName(),
+		Fullscreen:     cmd.Bool(FlagFullscreen),
+		CookiesFile:    cmd.String(FlagCookiesFile),
+		CookiesBrowser: cmd.String(FlagCookiesBrowser),
+		MarkWatched:    cmd.Bool(FlagMarkWatched),
 	}
 
 	f, err := os.Create(confPath)

@@ -29,11 +29,18 @@ func (a *app) signedIn() (*services.Account, error) {
 // history...). It behaves like search results: Enter picks, Tab loads more.
 func (a *app) feedScreen(kind services.FeedKind) error {
 	feed, err := a.openFeed(kind)
-	if err != nil {
-		// Cookies may have been re-exported while we were running.
-		if errors.Is(err, services.ErrNotSignedIn) {
-			a.account = nil
+	if errors.Is(err, services.ErrNotSignedIn) {
+		// The session went stale: take the browser's current one and try
+		// again. Without a browser, at least re-read the file next time, in
+		// case it was exported again while we were running.
+		a.account = nil
+		if ok, rerr := a.refreshCookies(); rerr != nil {
+			return rerr
+		} else if ok {
+			feed, err = a.openFeed(kind)
 		}
+	}
+	if err != nil {
 		return err
 	}
 	if len(feed.Videos) == 0 {

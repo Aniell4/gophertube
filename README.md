@@ -159,7 +159,8 @@ mark_watched = false                              # optional; add what you play 
 | theme            | string | "Slate"                                   | Default application theme.                   |
 | fullscreen       | bool   | true                                      | Start mpv in fullscreen for video playback. Set to `false` for tiling WMs. |
 | cookies_file     | string | unset                                     | Netscape `cookies.txt` of a signed-in YouTube session. Also `--cookies-file` or `$GOPHERTUBE_COOKIES`. |
-| mark_watched     | bool   | false                                     | Add videos you play to your YouTube watch history (needs `cookies_file`). |
+| cookies_from_browser | string | unset                                 | Browser to take the YouTube session from (`firefox`, `chrome`, `firefox:profile`...). Used instead of `cookies_file`. Also `--cookies-from-browser`. |
+| mark_watched     | bool   | false                                     | Add videos you play to your YouTube watch history (needs cookies). |
 
 ### Browsing your own account
 
@@ -171,7 +172,9 @@ GopherTube never asks for your password. To see your feeds, give it the cookies 
 
 The main menu then shows **Home**, **Subscriptions**, **Watch Later**, **Liked Videos** and **History**. Tab loads more, like in search. Playback and downloads use the same cookies, so members-only and age-restricted videos work. Search stays anonymous, and the cookies are only sent to `www.youtube.com`.
 
-If a feed says you are not signed in, the cookies have expired: export them again. Note that automated access with your account is against YouTube's terms of service, so use this at your own risk.
+Exported cookies expire. To never export by hand, set `cookies_from_browser = "firefox"` (or `chrome`, `brave`, `firefox:profile`... anything yt-dlp's `--cookies-from-browser` accepts) instead of `cookies_file`, and stay signed in to YouTube in that browser. GopherTube then copies the browser's youtube.com cookies to `~/.cache/gophertube/browser-cookies.txt` at startup, and again whenever YouTube stops recognising them.
+
+If a feed says you are not signed in with `cookies_file`, the cookies have expired: export them again. Note that automated access with your account is against YouTube's terms of service, so use this at your own risk.
 
 ---
 

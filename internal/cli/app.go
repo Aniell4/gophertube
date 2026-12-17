@@ -2,6 +2,8 @@ package cli
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 
 	"github.com/krishnassh/gophertube/internal/services"
 	"github.com/urfave/cli/v3"
@@ -19,9 +21,33 @@ func (a *app) downloadsPath() string { return a.cmd.String(FlagDownloadsPath) }
 func (a *app) fullscreen() bool      { return a.cmd.Bool(FlagFullscreen) }
 func (a *app) markWatched() bool     { return a.cmd.Bool(FlagMarkWatched) }
 
+// cookiesBrowser is the browser the session is taken from, "" when the user
+// manages a cookies file by hand (or does not sign in at all).
+func (a *app) cookiesBrowser() string { return a.cmd.String(FlagCookiesBrowser) }
+
 // cookiesFile is the expanded path of the cookies file, "" when signed-in
-// browsing is not configured.
-func (a *app) cookiesFile() string { return expandPath(a.cmd.String(FlagCookiesFile)) }
+// browsing is not configured. With cookies_from_browser it is our own export
+// of the browser's cookies, kept in the cache directory.
+func (a *app) cookiesFile() string {
+	if a.cookiesBrowser() == "" {
+		return expandPath(a.cmd.String(FlagCookiesFile))
+	}
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		dir = os.TempDir()
+	}
+	return filepath.Join(dir, "gophertube", "browser-cookies.txt")
+}
+
+// refreshCookies exports the browser's cookies again. It reports false when
+// there is no browser to take them from.
+func (a *app) refreshCookies() (bool, error) {
+	if a.cookiesBrowser() == "" {
+		return false, nil
+	}
+	a.account = nil
+	return true, services.ExportBrowserCookies(a.cookiesBrowser(), a.cookiesFile())
+}
 
 // run shows the main menu and dispatches to the chosen screen until the user
 // quits. A screen returning nil or errBack goes back to the menu, errQuit
@@ -31,6 +57,11 @@ func (a *app) run() error {
 		"Search YouTube":   a.youtubeScreen,
 		"Search Downloads": a.downloadsScreen,
 		"Settings":         a.settingsScreen,
+	}
+	// Start from the browser's current session, so playback has cookies
+	// even before a feed is opened.
+	if _, err := a.refreshCookies(); err != nil {
+		showError(err)
 	}
 	menu := []string{"Search YouTube"}
 	if a.cookiesFile() != "" { // account feeds only show up once cookies are set
