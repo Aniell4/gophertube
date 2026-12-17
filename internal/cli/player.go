@@ -108,8 +108,23 @@ func tail(s string, n int) string {
 	return "\n  " + strings.Join(keep, "\n  ")
 }
 
+// mpvAccountArgs makes mpv's yt-dlp hook play as the signed-in account, so
+// members-only and age-restricted videos work. The -append form is used
+// because a plain --ytdl-raw-options would split a path on its commas.
+func (a *app) mpvAccountArgs() []string {
+	cookies := a.cookiesFile()
+	if cookies == "" {
+		return nil
+	}
+	args := []string{"--ytdl-raw-options-append=cookies=" + cookies}
+	if a.markWatched() {
+		args = append(args, "--ytdl-raw-options-append=mark-watched=")
+	}
+	return args
+}
+
 func (a *app) watch(v types.Video) error {
-	var args []string
+	args := a.mpvAccountArgs()
 	if a.fullscreen() {
 		args = append(args, "--fs")
 	}
@@ -122,8 +137,8 @@ func (a *app) watch(v types.Video) error {
 }
 
 func (a *app) listen(v types.Video) error {
-	return playMpv(nowPlayingFor("Playing audio", v),
-		"--no-video", "--ytdl-format=bestaudio[ext=m4a]/bestaudio", v.URL)
+	args := append(a.mpvAccountArgs(), "--no-video", "--ytdl-format=bestaudio[ext=m4a]/bestaudio", v.URL)
+	return playMpv(nowPlayingFor("Playing audio", v), args...)
 }
 
 func (a *app) playFile(path string) error {
@@ -154,6 +169,9 @@ func (a *app) download(v types.Video, quality string) error {
 		if err := requireTools("ffmpeg"); err != nil {
 			fmt.Println("  " + S.Warning.Render("ffmpeg not found: video and audio may not be merged properly."))
 		}
+	}
+	if cookies := a.cookiesFile(); cookies != "" {
+		args = append(args, "--cookies", cookies)
 	}
 	fmt.Println("\n  " + S.Accent.Render(fmt.Sprintf("Downloading %q as %s...", v.Title, quality)))
 

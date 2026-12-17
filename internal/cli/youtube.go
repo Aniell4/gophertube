@@ -42,9 +42,10 @@ func rowIndex(row string, n int) (int, bool) {
 	return i, err == nil && i >= 0 && i < n
 }
 
-// pickVideo lists videos with a thumbnail preview. Tab loads more results, in
-// which case the extended list is returned along with the chosen index.
-func (a *app) pickVideo(query string, videos []types.Video, cursor int) ([]types.Video, int, error) {
+// pickVideo lists videos with a thumbnail preview. Tab calls more, which
+// returns the list extended with further results; the extended list is
+// returned along with the chosen index.
+func (a *app) pickVideo(videos []types.Video, cursor int, more func(have []types.Video) ([]types.Video, error)) ([]types.Video, int, error) {
 	filter := ""
 	for {
 		args := []string{
@@ -78,14 +79,14 @@ func (a *app) pickVideo(query string, videos []types.Video, cursor int) ([]types
 			return videos, picked, nil
 		}
 
-		more, err := searchVideos(query, len(videos)+a.searchLimit())
+		longer, err := more(videos)
 		switch {
 		case err != nil:
 			notify(S.Danger.Render("Could not load more: " + err.Error()))
-		case len(more) <= len(videos):
+		case len(longer) <= len(videos):
 			notify(S.Muted.Render("No more results."))
 		default:
-			videos, cursor = more, picked
+			videos, cursor = longer, picked
 		}
 	}
 }
@@ -118,7 +119,9 @@ func (a *app) youtubeScreen() error {
 
 		var idx int
 		var err error
-		videos, idx, err = a.pickVideo(query, videos, cursor)
+		videos, idx, err = a.pickVideo(videos, cursor, func(have []types.Video) ([]types.Video, error) {
+			return searchVideos(query, len(have)+a.searchLimit())
+		})
 		if errors.Is(err, errBack) {
 			videos = nil // back to the query prompt, prefilled
 			continue

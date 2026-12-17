@@ -20,6 +20,8 @@ const (
 	FlagDownloadsPath = "downloads-path"
 	FlagTheme         = "theme"
 	FlagFullscreen    = "fullscreen"
+	FlagCookiesFile   = "cookies-file"
+	FlagMarkWatched   = "mark-watched"
 
 	defaultConfigPath    = "$HOME/.config/gophertube/gophertube.toml"
 	defaultDownloadsPath = "$HOME/Videos/GopherTube"
@@ -82,6 +84,22 @@ func Flags() []cli.Flag {
 			),
 			Value: true,
 		},
+		&cli.StringFlag{
+			Name:      FlagCookiesFile,
+			Usage:     "Netscape cookies.txt of a signed-in YouTube session; enables the account feeds",
+			TakesFile: true,
+			Sources: cli.NewValueSourceChain(
+				cli.EnvVar("GOPHERTUBE_COOKIES"),
+				toml.TOML("cookies_file", altsrc.NewStringPtrSourcer(&confPath)),
+			),
+		},
+		&cli.BoolFlag{
+			Name:  FlagMarkWatched,
+			Usage: "add videos you play to your YouTube watch history (needs cookies-file)",
+			Sources: cli.NewValueSourceChain(
+				toml.TOML("mark_watched", altsrc.NewStringPtrSourcer(&confPath)),
+			),
+		},
 	}
 }
 
@@ -108,6 +126,8 @@ type GopherTubeConfig struct {
 	DownloadsPath string `toml:"downloads_path"`
 	Theme         string `toml:"theme"`
 	Fullscreen    bool   `toml:"fullscreen"`
+	CookiesFile   string `toml:"cookies_file,omitempty"`
+	MarkWatched   bool   `toml:"mark_watched,omitempty"`
 }
 
 func SaveConfig(cmd *cli.Command) error {
@@ -126,6 +146,8 @@ func SaveConfig(cmd *cli.Command) error {
 		DownloadsPath: cmd.String(FlagDownloadsPath),
 		Theme:         CurrentThemeName(),
 		Fullscreen:    cmd.Bool(FlagFullscreen),
+		CookiesFile:   cmd.String(FlagCookiesFile),
+		MarkWatched:   cmd.Bool(FlagMarkWatched),
 	}
 
 	f, err := os.Create(confPath)
