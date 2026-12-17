@@ -381,14 +381,19 @@ func walkFeed(node any, video func(types.Video), token func(string)) {
 				return
 			}
 		}
-		if c, ok := n["continuationItemRenderer"].(map[string]any); ok {
-			if t := findToken(c); t != "" {
-				token(t)
+		// Liked Videos uses the ViewModel flavour, the other feeds the Renderer.
+		for _, key := range []string{"continuationItemRenderer", "continuationItemViewModel"} {
+			if c, ok := n[key].(map[string]any); ok {
+				if t := findToken(c); t != "" {
+					token(t)
+				}
+				return
 			}
-			return
 		}
-		// Shorts shelves and ads are not playable entries of the feed.
-		for _, skip := range []string{"reelShelfRenderer", "richShelfRenderer", "adSlotRenderer", "shortsLockupViewModel"} {
+		// Shorts and ads are not playable entries of the feed. A
+		// richShelfRenderer is walked: it holds Shorts on some pages but
+		// real videos on others ("Most relevant" in Subscriptions).
+		for _, skip := range []string{"reelShelfRenderer", "adSlotRenderer", "shortsLockupViewModel"} {
 			if _, ok := n[skip]; ok {
 				return
 			}
@@ -446,7 +451,7 @@ func parseClassicRenderer(m map[string]any) types.Video {
 				}
 			}
 			if v.Views == "" && len(texts) > 0 {
-				v.Views = texts[0]
+				v.Views = viewsLabel(texts[0])
 			}
 			if v.Published == "" && len(texts) > 1 {
 				v.Published = texts[1]
@@ -474,31 +479,80 @@ func parseLockup(m map[string]any) types.Video {
 	meta, _ := dig(m, "metadata", "lockupMetadataViewModel").(map[string]any)
 	v.Title, _ = dig(meta, "title", "content").(string)
 
-	// Rows are positional: [channel], [views, published].
+	// Signed-in pages put everything in one row ("Chan", "324K", "12d ago"),
+	// continuations use two (["Chan"], ["4.6M views", "10 days ago"]), so
+	// the parts are read by what they say rather than where they sit.
 	rows, _ := dig(meta, "metadata", "contentMetadataViewModel", "metadataRows").([]any)
-	var cells [][]string
+	var parts []string
 	for _, r := range rows {
-		parts, _ := dig(r, "metadataParts").([]any)
-		var row []string
-		for _, p := range parts {
+		ps, _ := dig(r, "metadataParts").([]any)
+		for _, p := range ps {
 			if s, _ := dig(p, "text", "content").(string); s != "" {
-				row = append(row, s)
+				parts = append(parts, s)
 			}
 		}
-		if len(row) > 0 {
-			cells = append(cells, row)
+	}
+	for i, p := range parts {
+		switch {
+		case i == 0:
+			v.Author = p
+		case v.Views == "" && v.Published == "" && strings.HasPrefix(p, "and "):
+			v.Author += " " + p // collaborations: "Chan", "and Other"
+		case isPublished(p):
+			v.Published = p
+		case v.Views == "":
+			v.Views = viewsLabel(p)
 		}
 	}
-	if len(cells) > 0 {
-		v.Author = cells[0][0]
-	}
-	if len(cells) > 1 {
-		v.Views = cells[1][0]
-		if len(cells[1]) > 1 {
-			v.Published = cells[1][1]
-		}
+	if v.Duration == "" {
+		v.Duration = findLiveBadge(m["contentImage"])
 	}
 	return v
+}
+
+var (
+	bareCountRe = regexp.MustCompile(`^[\d.,]+ ?[KMB]?$`)
+	publishedRe = regexp.MustCompile(`(?i)( ago$|^(streamed|premiere[sd]|scheduled) )`)
+)
+
+// isPublished tells a date part ("12d ago", "Premieres 12/19/26") from a
+// view count.
+func isPublished(s string) bool { return publishedRe.MatchString(s) }
+
+// viewsLabel spells out the bare counts of the compact layout ("324K") the
+// way search results show them ("324K views").
+func viewsLabel(s string) string {
+	if bareCountRe.MatchString(s) {
+		return s + " views"
+	}
+	return s
+}
+
+// findLiveBadge returns the text of a live thumbnail badge ("LIVE"), which
+// streams carry in place of a duration.
+func findLiveBadge(node any) string {
+	switch n := node.(type) {
+	case []any:
+		for _, v := range n {
+			if s := findLiveBadge(v); s != "" {
+				return s
+			}
+		}
+	case map[string]any:
+		if b, ok := n["thumbnailBadgeViewModel"].(map[string]any); ok {
+			if style, _ := b["badgeStyle"].(string); style == "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE" {
+				text, _ := b["text"].(string)
+				return text
+			}
+			return ""
+		}
+		for _, v := range n {
+			if s := findLiveBadge(v); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
 }
 
 // dig follows a chain of object keys, returning nil as soon as one is missing.
@@ -548,7 +602,7 @@ func findBadgeTime(node any) string {
 	return ""
 }
 
-// findToken returns the continuation token inside a continuationItemRenderer.
+// findToken returns the continuation token inside a continuation item.
 func findToken(node any) string {
 	switch n := node.(type) {
 	case []any:

@@ -63,8 +63,24 @@ const firstPage = `<html><script>ytcfg.set({"LOGGED_IN":true,"INNERTUBE_CLIENT_V
    "longBylineText":{"runs":[{"text":"Chan A"}]},"lengthText":{"simpleText":"10:01"},
    "viewCountText":{"simpleText":"1K views"},"publishedTimeText":{"simpleText":"1 day ago"},
    "thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg"}]}}}}},
- {"richSectionRenderer":{"content":{"richShelfRenderer":{"contents":[
+ {"richSectionRenderer":{"content":{"richShelfRenderer":{"title":{"runs":[{"text":"Shorts"}]},"contents":[
    {"richItemRenderer":{"content":{"shortsLockupViewModel":{"entityId":"shorts-x"}}}}]}}}},
+ {"richSectionRenderer":{"content":{"richShelfRenderer":{"title":{"runs":[{"text":"Most relevant"}]},"contents":[
+   {"richItemRenderer":{"content":{"lockupViewModel":{"contentId":"eeeeeeeeeee","contentType":"LOCKUP_CONTENT_TYPE_VIDEO",
+     "contentImage":{"thumbnailViewModel":{"overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[
+       {"thumbnailBadgeViewModel":{"text":"30:35","badgeStyle":"THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT"}}]}}]}},
+     "metadata":{"lockupMetadataViewModel":{"title":{"content":"One-row collab"},"metadata":{"contentMetadataViewModel":{"metadataRows":[
+       {"metadataParts":[{"text":{"content":"Chan E"}},{"text":{"content":"and Chan F"}},
+         {"text":{"content":"1.9M"},"accessibilityLabel":"1.9 million views"},{"text":{"content":"13d ago"}}]}]}}}}}}}}]}}}},
+ {"richItemRenderer":{"content":{"lockupViewModel":{"contentId":"fffffffffff","contentType":"LOCKUP_CONTENT_TYPE_VIDEO",
+   "contentImage":{"thumbnailViewModel":{"overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[
+     {"thumbnailBadgeViewModel":{"text":"LIVE","badgeStyle":"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE"}}]}}]}},
+   "metadata":{"lockupMetadataViewModel":{"title":{"content":"A stream"},"metadata":{"contentMetadataViewModel":{"metadataRows":[
+     {"metadataParts":[{"text":{"content":"Chan G"}},{"text":{"content":"412 watching"}}]}]}}}}}}}},
+ {"richItemRenderer":{"content":{"lockupViewModel":{"contentId":"ggggggggggg","contentType":"LOCKUP_CONTENT_TYPE_VIDEO",
+   "metadata":{"lockupMetadataViewModel":{"title":{"content":"Upcoming"},"metadata":{"contentMetadataViewModel":{"metadataRows":[
+     {"metadataParts":[{"text":{"content":"Chan H"}}]},
+     {"metadataParts":[{"text":{"content":"Premieres 12/19/26, 9:00 AM"}}]}]}}}}}}}},
  {"richItemRenderer":{"content":{"lockupViewModel":{"contentId":"bbbbbbbbbbb","contentType":"LOCKUP_CONTENT_TYPE_VIDEO",
    "contentImage":{"thumbnailViewModel":{"overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[
      {"thumbnailBadgeViewModel":{"text":"1:02:03"}}]}}]}},
@@ -83,8 +99,11 @@ const secondPage = `{"onResponseReceivedActions":[{"appendContinuationItemsActio
  {"richItemRenderer":{"content":{"videoRenderer":{"videoId":"aaaaaaaaaaa","title":{"runs":[{"text":"Duplicate"}]}}}}},
  {"richItemRenderer":{"content":{"videoRenderer":{"videoId":"ddddddddddd","title":{"runs":[{"text":"Page two"}]},
    "ownerText":{"runs":[{"text":"Chan D"}]},
-   "thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"text":{"simpleText":"0:59"}}}]}}}}
+   "thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"text":{"simpleText":"0:59"}}}]}}}},
+ {"continuationItemViewModel":{"continuationCommand":{"innertubeCommand":{"continuationCommand":{"token":"TOKEN2","request":"CONTINUATION_REQUEST_TYPE_BROWSE"}}}}}
 ]}}]}`
+
+const lastPage = `{"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[]}}]}`
 
 func serve(t *testing.T, h http.HandlerFunc) {
 	t.Helper()
@@ -108,6 +127,10 @@ func TestFeedPaging(t *testing.T) {
 		case "/youtubei/v1/browse":
 			browseHeaders = r.Header.Clone()
 			json.NewDecoder(r.Body).Decode(&browse)
+			if browse["continuation"] == "TOKEN2" {
+				io.WriteString(w, lastPage)
+				return
+			}
 			io.WriteString(w, secondPage)
 		default: // thumbnails are not fetched from here
 			http.NotFound(w, r)
@@ -124,6 +147,9 @@ func TestFeedPaging(t *testing.T) {
 	}
 	want := []string{
 		"aaaaaaaaaaa|Classic }; card|Chan A|10:01|1K views|1 day ago",
+		"eeeeeeeeeee|One-row collab|Chan E and Chan F|30:35|1.9M views|13d ago",
+		"fffffffffff|A stream|Chan G|LIVE|412 watching|",
+		"ggggggggggg|Upcoming|Chan H|||Premieres 12/19/26, 9:00 AM",
 		"bbbbbbbbbbb|Lockup card|Chan B|1:02:03|2M views|3 weeks ago",
 		"ccccccccccc|Playlist row|Chan C|4:05|5 views|2 years ago",
 	}
@@ -138,17 +164,20 @@ func TestFeedPaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n != 1 || len(feed.Videos) != 4 {
+	if n != 1 || len(feed.Videos) != 7 {
 		t.Fatalf("More added %d (total %d), want 1 new video and the duplicate dropped", n, len(feed.Videos))
 	}
-	if last := feed.Videos[3]; last.Title != "Page two" || last.Author != "Chan D" || last.Duration != "0:59" {
+	if last := feed.Videos[6]; last.Title != "Page two" || last.Author != "Chan D" || last.Duration != "0:59" {
 		t.Errorf("second page video parsed as %+v", last)
-	}
-	if feed.HasMore() {
-		t.Error("a response without a token should end the feed")
 	}
 	if browse["continuation"] != "TOKEN1" {
 		t.Errorf("continuation sent = %v", browse["continuation"])
+	}
+	if !feed.HasMore() {
+		t.Fatal("continuationItemViewModel token not picked up")
+	}
+	if n, err := feed.More(nil); n != 0 || err != nil || feed.HasMore() {
+		t.Errorf("last page: added %d, err %v, hasMore %v; a response without a token should end the feed", n, err, feed.HasMore())
 	}
 	if v, _ := dig(browse, "context", "client", "clientVersion").(string); v != "2.20261201.01.00" {
 		t.Errorf("client version sent = %q", v)
