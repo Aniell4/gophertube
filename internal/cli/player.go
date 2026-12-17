@@ -108,11 +108,20 @@ func tail(s string, n int) string {
 	return "\n  " + strings.Join(keep, "\n  ")
 }
 
+// playbackCookies is the cookies file handed to mpv and yt-dlp. With
+// cookies_from_browser it is exported again first: yt-dlp rewrites the file
+// it is given, and the session may have rotated since the last export. If
+// that fails, the previous export is still the best there is.
+func (a *app) playbackCookies() string {
+	a.refreshCookies()
+	return a.cookiesFile()
+}
+
 // mpvAccountArgs makes mpv's yt-dlp hook play as the signed-in account, so
 // members-only and age-restricted videos work. The -append form is used
 // because a plain --ytdl-raw-options would split a path on its commas.
 func (a *app) mpvAccountArgs() []string {
-	cookies := a.cookiesFile()
+	cookies := a.playbackCookies()
 	if cookies == "" {
 		return nil
 	}
@@ -170,7 +179,7 @@ func (a *app) download(v types.Video, quality string) error {
 			fmt.Println("  " + S.Warning.Render("ffmpeg not found: video and audio may not be merged properly."))
 		}
 	}
-	if cookies := a.cookiesFile(); cookies != "" {
+	if cookies := a.playbackCookies(); cookies != "" {
 		args = append(args, "--cookies", cookies)
 	}
 	fmt.Println("\n  " + S.Accent.Render(fmt.Sprintf("Downloading %q as %s...", v.Title, quality)))
