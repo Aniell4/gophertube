@@ -172,7 +172,7 @@ GopherTube never asks for your password. To see your feeds, give it the cookies 
 
 The main menu then shows **Home**, **Subscriptions**, **Watch Later**, **Liked Videos** and **History**. Tab loads more, like in search. Playback and downloads use the same cookies, so members-only and age-restricted videos work. Search stays anonymous, and the cookies are only sent to `www.youtube.com`.
 
-Exported cookies expire. To never export by hand, set `cookies_from_browser = "firefox"` (or `chrome`, `brave`, `firefox:profile`... anything yt-dlp's `--cookies-from-browser` accepts) instead of `cookies_file`, and stay signed in to YouTube in that browser. GopherTube then copies the browser's youtube.com cookies to `~/.cache/gophertube/browser-cookies.txt` at startup, and again whenever YouTube stops recognising them.
+Exported cookies expire. To never export by hand, set `cookies_from_browser = "firefox"` (or `chrome`, `brave`, `firefox:profile`... anything yt-dlp's `--cookies-from-browser` accepts) instead of `cookies_file`, and stay signed in to YouTube in that browser. GopherTube then copies the browser's youtube.com cookies to `~/.cache/gophertube/cookies-<browser>.txt` at startup, and again whenever YouTube stops recognising them.
 
 If a feed says you are not signed in with `cookies_file`, the cookies have expired: export them again. Note that automated access with your account is against YouTube's terms of service, so use this at your own risk.
 

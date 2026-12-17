@@ -193,6 +193,10 @@ type Feed struct {
 	pageID        string // set when browsing as a brand account
 }
 
+// SetAccount makes further pages use acc, for when the cookies the feed was
+// opened with have been replaced by fresh ones.
+func (f *Feed) SetAccount(acc *Account) { f.acc = acc }
+
 // HasMore reports whether YouTube offered a continuation.
 func (f *Feed) HasMore() bool { return f.continuation != "" }
 

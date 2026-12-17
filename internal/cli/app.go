@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/krishnassh/gophertube/internal/services"
 	"github.com/urfave/cli/v3"
@@ -27,7 +28,9 @@ func (a *app) cookiesBrowser() string { return a.cmd.String(FlagCookiesBrowser) 
 
 // cookiesFile is the expanded path of the cookies file, "" when signed-in
 // browsing is not configured. With cookies_from_browser it is our own export
-// of the browser's cookies, kept in the cache directory.
+// of the browser's cookies, kept in the cache directory under a name of its
+// own per browser and profile, so two instances set up differently do not
+// overwrite each other's session.
 func (a *app) cookiesFile() string {
 	if a.cookiesBrowser() == "" {
 		return expandPath(a.cmd.String(FlagCookiesFile))
@@ -36,7 +39,13 @@ func (a *app) cookiesFile() string {
 	if err != nil {
 		dir = os.TempDir()
 	}
-	return filepath.Join(dir, "gophertube", "browser-cookies.txt")
+	name := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' {
+			return r
+		}
+		return '_'
+	}, a.cookiesBrowser())
+	return filepath.Join(dir, "gophertube", "cookies-"+name+".txt")
 }
 
 // refreshCookies exports the browser's cookies again. It reports false when

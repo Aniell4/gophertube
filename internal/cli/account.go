@@ -43,6 +43,12 @@ func (a *app) feedScreen(kind services.FeedKind) error {
 	if err != nil {
 		return err
 	}
+	// A first page can hold nothing but Shorts and a continuation.
+	if len(feed.Videos) == 0 {
+		if err := a.moreFeed(feed); err != nil {
+			return err
+		}
+	}
 	if len(feed.Videos) == 0 {
 		notify(S.Muted.Render("Nothing in " + string(kind) + "."))
 		return nil
@@ -52,10 +58,8 @@ func (a *app) feedScreen(kind services.FeedKind) error {
 	for {
 		var idx int
 		videos, idx, err = a.pickVideo(videos, cursor, func([]types.Video) ([]types.Video, error) {
-			if !feed.HasMore() {
-				return feed.Videos, nil
-			}
-			return feed.Videos, a.moreFeed(feed)
+			err := a.moreFeed(feed)
+			return feed.Videos, err
 		})
 		if err != nil {
 			return err // Esc goes back to the main menu
@@ -83,11 +87,38 @@ func (a *app) openFeed(kind services.FeedKind) (*services.Feed, error) {
 	})
 }
 
+// maxEmptyPages bounds how many pages moreFeed reads in one go when they
+// bring nothing new.
+const maxEmptyPages = 5
+
+// moreFeed loads further pages until the feed grows or ends. A page can add
+// nothing and still continue (only Shorts, or History entries already
+// listed), so a single empty page is not the end. If the session went stale
+// meanwhile, the browser's current cookies are taken and the page retried.
 func (a *app) moreFeed(feed *services.Feed) error {
 	defer enterScreen()()
 	defer quietInput()()
-	_, err := feed.More(func(current, total int) {
-		printProgress("Loading more", current, total)
-	})
-	return err
+	refreshed := false
+	for page := 0; page < maxEmptyPages && feed.HasMore(); page++ {
+		n, err := feed.More(func(current, total int) {
+			printProgress("Loading more", current, total)
+		})
+		if errors.Is(err, services.ErrNotSignedIn) && !refreshed {
+			refreshed = true
+			if ok, rerr := a.refreshCookies(); rerr != nil {
+				return rerr
+			} else if ok {
+				acc, lerr := a.signedIn()
+				if lerr != nil {
+					return lerr
+				}
+				feed.SetAccount(acc)
+				continue
+			}
+		}
+		if err != nil || n > 0 {
+			return err
+		}
+	}
+	return nil
 }
