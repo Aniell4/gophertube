@@ -103,7 +103,7 @@ func Flags() []cli.Flag {
 		},
 		&cli.BoolFlag{
 			Name:  FlagMarkWatched,
-			Usage: "add videos you play to your YouTube watch history (needs cookies)",
+			Usage: "record what you play, and how far you got, in your YouTube watch history (needs cookies)",
 			Sources: cli.NewValueSourceChain(
 				toml.TOML("mark_watched", altsrc.NewStringPtrSourcer(&confPath)),
 			),

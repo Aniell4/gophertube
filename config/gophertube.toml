@@ -22,5 +22,6 @@ fullscreen = true
 # Or take the session straight from a browser you are signed in with; it is
 # refreshed automatically when it expires. Replaces cookies_file.
 # cookies_from_browser = "firefox"
-# Add videos you play to your YouTube watch history (needs cookies_file).
+# Record what you play in your YouTube watch history, including how far you
+# got, so it can be resumed anywhere (needs cookies).
 # mark_watched = false

@@ -15,6 +15,9 @@ import (
 type app struct {
 	cmd     *cli.Command
 	account *services.Account // loaded on first use of an account feed
+	// positions is where each video (by id) was left in this run, which is
+	// newer than what the feeds said when they were loaded.
+	positions map[string]float64
 }
 
 func (a *app) searchLimit() int      { return int(a.cmd.Int(FlagSearchLimit)) }

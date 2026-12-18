@@ -51,10 +51,11 @@ func expandPath(p string) string {
 // nowPlaying is what the playback screen shows.
 type nowPlaying struct {
 	Label, Title, Channel, Duration, Published string
+	Resume                                     string // position playback picks up from, "" when starting at the beginning
 }
 
 func nowPlayingFor(label string, v types.Video) nowPlaying {
-	return nowPlaying{label, v.Title, v.Author, v.Duration, v.Published}
+	return nowPlaying{Label: label, Title: v.Title, Channel: v.Author, Duration: v.Duration, Published: v.Published}
 }
 
 // playMpv shows the playback screen and runs mpv attached to the terminal, so
@@ -67,7 +68,7 @@ func playMpv(np nowPlaying, args ...string) error {
 
 	fmt.Print("\n\n")
 	fmt.Println("   " + S.Accent.Render(np.Label+": ") + S.Bold.Render(np.Title))
-	for _, r := range [][2]string{{"Channel:   ", np.Channel}, {"Duration:  ", np.Duration}, {"Published: ", np.Published}} {
+	for _, r := range [][2]string{{"Channel:   ", np.Channel}, {"Duration:  ", np.Duration}, {"Published: ", np.Published}, {"Resuming:  ", np.Resume}} {
 		if r[1] != "" {
 			fmt.Println("   " + S.Muted.Render(r[0]) + S.Text.Render(r[1]))
 		}
@@ -120,16 +121,14 @@ func (a *app) playbackCookies() string {
 // mpvAccountArgs makes mpv's yt-dlp hook play as the signed-in account, so
 // members-only and age-restricted videos work. The -append form is used
 // because a plain --ytdl-raw-options would split a path on its commas.
+// The watch history is ours to report (see playVideo): yt-dlp's own
+// mark-watched would file every video as watched to the end.
 func (a *app) mpvAccountArgs() []string {
 	cookies := a.playbackCookies()
 	if cookies == "" {
 		return nil
 	}
-	args := []string{"--ytdl-raw-options-append=cookies=" + cookies}
-	if a.markWatched() {
-		args = append(args, "--ytdl-raw-options-append=mark-watched=")
-	}
-	return args
+	return []string{"--ytdl-raw-options-append=cookies=" + cookies}
 }
 
 func (a *app) watch(v types.Video) error {
@@ -142,12 +141,12 @@ func (a *app) watch(v types.Video) error {
 		args = append(args, "--no-video")
 	}
 	args = append(args, "--ytdl-format="+format)
-	return playMpv(nowPlayingFor("Playing", v), append(args, v.URL)...)
+	return a.playVideo(nowPlayingFor("Playing", v), v, args...)
 }
 
 func (a *app) listen(v types.Video) error {
-	args := append(a.mpvAccountArgs(), "--no-video", "--ytdl-format=bestaudio[ext=m4a]/bestaudio", v.URL)
-	return playMpv(nowPlayingFor("Playing audio", v), args...)
+	args := append(a.mpvAccountArgs(), "--no-video", "--ytdl-format=bestaudio[ext=m4a]/bestaudio")
+	return a.playVideo(nowPlayingFor("Playing audio", v), v, args...)
 }
 
 func (a *app) playFile(path string) error {

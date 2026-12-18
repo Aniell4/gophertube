@@ -179,33 +179,9 @@ func (a *Account) authorization(now time.Time, userSessionID string) string {
 	return strings.Join(parts, " ")
 }
 
-// Feed is one account page being read, with enough state to ask for the next
-// batch of videos.
-type Feed struct {
-	Kind   FeedKind
-	Videos []types.Video
-
-	acc           *Account
-	seen          map[string]struct{}
-	continuation  string
-	clientVersion string
-	userSessionID string
-	pageID        string // set when browsing as a brand account
-}
-
-// SetAccount makes further pages use acc, for when the cookies the feed was
-// opened with have been replaced by fresh ones.
-func (f *Feed) SetAccount(acc *Account) { f.acc = acc }
-
-// HasMore reports whether YouTube offered a continuation.
-func (f *Feed) HasMore() bool { return f.continuation != "" }
-
-// OpenFeed loads the first page of an account feed.
-func (a *Account) OpenFeed(kind FeedKind, progress func(current, total int)) (*Feed, error) {
-	path, ok := feedPaths[kind]
-	if !ok {
-		return nil, fmt.Errorf("unknown feed %q", kind)
-	}
+// page fetches a www.youtube.com page as the account and makes sure YouTube
+// recognised the session.
+func (a *Account) page(path string) ([]byte, error) {
 	// hl only switches the language of this response so durations and view
 	// counts parse the same for everyone; it does not change the account.
 	sep := "?"
@@ -239,18 +215,118 @@ func (a *Account) OpenFeed(kind FeedKind, progress func(current, total int)) (*F
 	if !bytes.Contains(body, []byte(`"LOGGED_IN":true`)) {
 		return nil, ErrNotSignedIn
 	}
+	return body, nil
+}
+
+// post calls an innertube endpoint ("browse", "like/like"...) as the account
+// and returns the decoded response.
+func (a *Account) post(s session, endpoint string, payload map[string]any) (any, error) {
+	auth := a.authorization(time.Now(), s.userSessionID)
+	if auth == "" {
+		return nil, errors.New("the cookies have no SAPISID, so the YouTube API cannot be used")
+	}
+	version := s.clientVersion
+	if version == "" {
+		version = "2.20250101.00.00"
+	}
+	payload["context"] = map[string]any{
+		"client": map[string]any{"clientName": "WEB", "clientVersion": version, "hl": "en"},
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", ytBase+"/youtubei/v1/"+endpoint+"?prettyPrint=false", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", browserUA)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Cookie", a.header)
+	req.Header.Set("Authorization", auth)
+	req.Header.Set("Origin", ytOrigin)
+	req.Header.Set("X-Origin", ytOrigin)
+	req.Header.Set("X-Goog-AuthUser", "0")
+	req.Header.Set("X-Youtube-Client-Name", "1")
+	req.Header.Set("X-Youtube-Client-Version", version)
+	if s.pageID != "" {
+		req.Header.Set("X-Goog-PageId", s.pageID)
+	}
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return nil, ErrNotSignedIn
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("youtube answered %s", resp.Status)
+	}
+	var root any
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(&root); err != nil {
+		return nil, err
+	}
+	return root, nil
+}
+
+// Feed is one account page being read, with enough state to ask for the next
+// batch of videos.
+type Feed struct {
+	Kind   FeedKind
+	Videos []types.Video
+
+	acc          *Account
+	sess         session
+	seen         map[string]struct{}
+	continuation string
+}
+
+// session is what a page tells us about the web client it was served to,
+// which the innertube API wants repeated back.
+type session struct {
+	clientVersion string
+	userSessionID string
+	pageID        string // set when browsing as a brand account
+}
+
+func pageSession(page []byte) session {
+	return session{
+		clientVersion: ytcfgString(page, "INNERTUBE_CLIENT_VERSION"),
+		userSessionID: ytcfgString(page, "USER_SESSION_ID"),
+		pageID:        ytcfgString(page, "DELEGATED_SESSION_ID"),
+	}
+}
+
+// SetAccount makes further pages use acc, for when the cookies the feed was
+// opened with have been replaced by fresh ones.
+func (f *Feed) SetAccount(acc *Account) { f.acc = acc }
+
+// HasMore reports whether YouTube offered a continuation.
+func (f *Feed) HasMore() bool { return f.continuation != "" }
+
+// OpenFeed loads the first page of an account feed.
+func (a *Account) OpenFeed(kind FeedKind, progress func(current, total int)) (*Feed, error) {
+	path, ok := feedPaths[kind]
+	if !ok {
+		return nil, fmt.Errorf("unknown feed %q", kind)
+	}
+	body, err := a.page(path)
+	if err != nil {
+		return nil, err
+	}
 
 	root, err := initialData(body)
 	if err != nil {
 		return nil, err
 	}
 	f := &Feed{
-		Kind:          kind,
-		acc:           a,
-		seen:          map[string]struct{}{},
-		clientVersion: ytcfgString(body, "INNERTUBE_CLIENT_VERSION"),
-		userSessionID: ytcfgString(body, "USER_SESSION_ID"),
-		pageID:        ytcfgString(body, "DELEGATED_SESSION_ID"),
+		Kind: kind,
+		acc:  a,
+		sess: pageSession(body),
+		seen: map[string]struct{}{},
 	}
 	added := f.absorb(root)
 	cacheThumbnails(added, progress)
@@ -263,54 +339,8 @@ func (f *Feed) More(progress func(current, total int)) (int, error) {
 	if f.continuation == "" {
 		return 0, nil
 	}
-	auth := f.acc.authorization(time.Now(), f.userSessionID)
-	if auth == "" {
-		return 0, errors.New("the cookies have no SAPISID, so more results cannot be requested")
-	}
-	version := f.clientVersion
-	if version == "" {
-		version = "2.20250101.00.00"
-	}
-	payload, err := json.Marshal(map[string]any{
-		"context": map[string]any{
-			"client": map[string]any{"clientName": "WEB", "clientVersion": version, "hl": "en"},
-		},
-		"continuation": f.continuation,
-	})
+	root, err := f.acc.post(f.sess, "browse", map[string]any{"continuation": f.continuation})
 	if err != nil {
-		return 0, err
-	}
-
-	req, err := http.NewRequest("POST", ytBase+"/youtubei/v1/browse?prettyPrint=false", bytes.NewReader(payload))
-	if err != nil {
-		return 0, err
-	}
-	req.Header.Set("User-Agent", browserUA)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Cookie", f.acc.header)
-	req.Header.Set("Authorization", auth)
-	req.Header.Set("Origin", ytOrigin)
-	req.Header.Set("X-Origin", ytOrigin)
-	req.Header.Set("X-Goog-AuthUser", "0")
-	req.Header.Set("X-Youtube-Client-Name", "1")
-	req.Header.Set("X-Youtube-Client-Version", version)
-	if f.pageID != "" {
-		req.Header.Set("X-Goog-PageId", f.pageID)
-	}
-
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return 0, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return 0, ErrNotSignedIn
-	}
-	if resp.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("youtube answered %s", resp.Status)
-	}
-	var root any
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(&root); err != nil {
 		return 0, err
 	}
 
@@ -340,22 +370,27 @@ func (f *Feed) absorb(root any) []*types.Video {
 	return added
 }
 
-// initialData decodes the ytInitialData object embedded in a page. It lets
-// the JSON decoder find the end of the object, so braces inside strings are
-// not a problem.
+// initialData decodes the ytInitialData object embedded in a page.
 func initialData(page []byte) (any, error) {
-	for _, marker := range []string{"var ytInitialData = ", `window["ytInitialData"] = `} {
+	return pageJSON(page, "ytInitialData")
+}
+
+// pageJSON decodes a global object such as ytInitialData that a page assigns
+// in a script. It lets the JSON decoder find the end of the object, so braces
+// inside strings are not a problem.
+func pageJSON(page []byte, name string) (any, error) {
+	for _, marker := range []string{"var " + name + " = ", `window["` + name + `"] = `} {
 		i := bytes.Index(page, []byte(marker))
 		if i < 0 {
 			continue
 		}
 		var root any
 		if err := json.NewDecoder(bytes.NewReader(page[i+len(marker):])).Decode(&root); err != nil {
-			return nil, fmt.Errorf("ytInitialData: %w", err)
+			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		return root, nil
 	}
-	return nil, errors.New("ytInitialData not found")
+	return nil, errors.New(name + " not found")
 }
 
 // ytcfgString pulls a string setting out of the page's ytcfg blob.
@@ -429,6 +464,7 @@ var videoParsers = map[string]func(map[string]any) types.Video{
 // grid flavours keep the channel and stats in slightly different places.
 func parseClassicRenderer(m map[string]any) types.Video {
 	v := parseVideoRenderer(m)
+	v.StartSeconds = resumeSeconds(dig(m, "navigationEndpoint", "watchEndpoint"))
 	if v.Title == "" {
 		v.Title = safeJQString(m, "title", "simpleText")
 	}
@@ -476,9 +512,10 @@ func parseLockup(m map[string]any) types.Video {
 		return types.Video{}
 	}
 	v := types.Video{
-		URL:       "https://www.youtube.com/watch?v=" + id,
-		Thumbnail: "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg",
-		Duration:  findBadgeTime(m["contentImage"]),
+		URL:          "https://www.youtube.com/watch?v=" + id,
+		Thumbnail:    "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg",
+		Duration:     findBadgeTime(m["contentImage"]),
+		StartSeconds: resumeSeconds(dig(m, "rendererContext", "commandContext", "onTap", "innertubeCommand", "watchEndpoint")),
 	}
 	meta, _ := dig(m, "metadata", "lockupMetadataViewModel").(map[string]any)
 	v.Title, _ = dig(meta, "title", "content").(string)
@@ -557,6 +594,12 @@ func findLiveBadge(node any) string {
 		}
 	}
 	return ""
+}
+
+// resumeSeconds reads where the account left off from a card's watchEndpoint.
+func resumeSeconds(watchEndpoint any) int {
+	n, _ := dig(watchEndpoint, "startTimeSeconds").(float64)
+	return int(n)
 }
 
 // dig follows a chain of object keys, returning nil as soon as one is missing.

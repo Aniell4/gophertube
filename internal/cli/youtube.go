@@ -140,12 +140,45 @@ func (a *app) youtubeScreen() error {
 }
 
 // videoActions asks what to do with v and does it.
+const likeAction = "Like / remove like"
+
+// toggleLike likes v on the account, or takes the like back if it is
+// already liked.
+func (a *app) toggleLike(v types.Video) error {
+	acc, err := a.signedIn()
+	if err != nil {
+		return err
+	}
+	w, err := acc.OpenVideo(v.URL)
+	if err != nil {
+		return err
+	}
+	if err := w.SetLiked(!w.Liked); err != nil {
+		return err
+	}
+	if w.Liked {
+		notify(S.Success.Render("Liked."))
+	} else {
+		notify(S.Muted.Render("Like removed."))
+	}
+	return nil
+}
+
 func (a *app) videoActions(v types.Video) error {
-	action, err := pick("Action", []string{"Watch", "Download", "Listen"}, "")
+	actions := []string{"Watch", "Download", "Listen"}
+	if a.cookiesFile() != "" {
+		actions = append(actions, likeAction)
+	}
+	action, err := pick("Action", actions, "")
 	if err != nil {
 		return err
 	}
 	switch action {
+	case likeAction:
+		if err := a.toggleLike(v); err != nil {
+			return err
+		}
+		return a.videoActions(v)
 	case "Download":
 		q, err := pick("Quality", []string{"1080p", "720p", "480p", "360p", "Audio"}, a.quality())
 		if err != nil {
